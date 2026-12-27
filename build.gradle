@@ -9,6 +9,7 @@ version = mod_version
 group = mod_group_id
 
 repositories {
+    mavenLocal()
     mavenCentral()
     ivy {
         setUrl('https://download.nodecdn.net/containers/reforged/universal/release')
@@ -54,27 +55,31 @@ sourceSets.main.resources { srcDir 'src/generated/resources' }
 
 dependencies {
     implementation("pixelmon:Pixelmon-${minecraft_version}-${resolvedPixelmonVersion}-universal:${resolvedPixelmonVersion}")
+    implementation("com.rarecandy.rarecandyapi:rarecandyapi:${rarecandyapi_version}")
     implementation('org.yaml:snakeyaml:2.6')
-    implementation('com.zaxxer:HikariCP:5.1.0')
-    implementation('org.xerial:sqlite-jdbc:3.46.0.0')
+    compileOnly('com.zaxxer:HikariCP:7.1.0') {
+        exclude group: 'org.slf4j'
+    }
+    compileOnly('org.xerial:sqlite-jdbc:3.55.0.0') {
+        transitive = false
+    }
 
-    jarJar('org.yaml:snakeyaml:2.6') {
-        transitive = false
-    }
-    jarJar('com.zaxxer:HikariCP:5.1.0') {
-        transitive = false
-    }
-    jarJar('org.xerial:sqlite-jdbc:3.46.0.0') {
-        transitive = false
+    jarJar('org.yaml:snakeyaml') {
+        version {
+            strictly '[2.6,3.0)'
+            prefer '2.6'
+        }
+        exclude group: 'org.slf4j'
     }
 
     additionalRuntimeClasspath('org.yaml:snakeyaml:2.6') {
         transitive = false
     }
-    additionalRuntimeClasspath('com.zaxxer:HikariCP:5.1.0') {
-        transitive = false
+
+    testImplementation('com.zaxxer:HikariCP:7.1.0') {
+        exclude group: 'org.slf4j'
     }
-    additionalRuntimeClasspath('org.xerial:sqlite-jdbc:3.46.0.0') {
+    testImplementation('org.xerial:sqlite-jdbc:3.55.0.0') {
         transitive = false
     }
 
@@ -100,7 +105,8 @@ tasks.withType(ProcessResources).configureEach {
             mod_version            : mod_version,
             mod_authors            : mod_authors,
             mod_description        : mod_description,
-            pixelmon_version       : pixelmon_version
+            pixelmon_version       : pixelmon_version,
+            rarecandyapi_version   : rarecandyapi_version
     ]
     inputs.properties replaceProperties
 

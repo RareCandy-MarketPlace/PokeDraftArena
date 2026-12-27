@@ -33,6 +33,13 @@ side="BOTH"
 [[dependencies.pokedraft]]
 modId="pixelmon"
 type="required"
-versionRange="[9.4.2,)"
+versionRange="[${pixelmon_version},)"
+ordering="AFTER"
+side="BOTH"
+
+[[dependencies.pokedraft]]
+modId="rarecandyapi"
+type="required"
+versionRange="[${rarecandyapi_version},2.0.0)"
 ordering="AFTER"
 side="BOTH"
