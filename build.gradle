@@ -30,7 +30,7 @@ repositories {
     }
 }
 
-def resolvedPixelmonVersion = project.findProperty('pixelmon_version')?.toString() ?: '9.4.4'
+def resolvedPixelmonVersion = project.findProperty('pixelmon_version')?.toString() ?: '9.4.6'
 
 base {
     archivesName = "PokeDraftArena-1.21.1-Pixelmon${resolvedPixelmonVersion}"
@@ -88,8 +88,6 @@ dependencies {
 
     testImplementation 'org.junit.jupiter:junit-jupiter:5.10.2'
     testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
-
-    interfaceInjectionData("pixelmon:Pixelmon-${minecraft_version}-${resolvedPixelmonVersion}-universal-interfaceinjection:${resolvedPixelmonVersion}@json")
 }
 
 tasks.withType(ProcessResources).configureEach {
