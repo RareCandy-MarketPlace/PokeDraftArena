@@ -3,13 +3,15 @@ package com.rarecandy.pokedraft.db;
 import com.pixelmonmod.pixelmon.api.pokemon.Pokemon;
 import com.rarecandy.pokedraft.config.ConfigManager;
 import com.rarecandy.pokedraft.config.ModPaths;
-import com.zaxxer.hikari.HikariConfig;
+import com.rarecandy.rarecandyapi.database.DatabaseConfig;
 import com.zaxxer.hikari.HikariDataSource;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 import net.neoforged.neoforge.server.ServerLifecycleHooks;
 
 import java.io.File;
+import java.net.URI;
+import java.nio.file.Path;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
@@ -67,44 +69,14 @@ public class DatabaseManager {
         }
 
         String configuredUrl = ConfigManager.dbUrl;
-        boolean wantsMySql = configuredUrl != null && configuredUrl.startsWith("jdbc:mysql");
-        if (wantsMySql) {
-            try {
-                if (!hasMySqlDriver()) {
-                    throw new ClassNotFoundException("MySQL JDBC driver not present");
-                }
-                HikariConfig config = new HikariConfig();
-                config.setJdbcUrl(configuredUrl);
-                config.setUsername(ConfigManager.dbUser);
-                config.setPassword(ConfigManager.dbPass);
-                config.setMaximumPoolSize(10);
-                config.setMinimumIdle(2);
-                config.setConnectionTimeout(5000);
-                config.setIdleTimeout(600000);
-                config.setMaxLifetime(1800000);
-
-                dataSource = new HikariDataSource(config);
-                createTable();
-                loadAllStatsIntoCache();
-                return;
-            } catch (Exception e) {
-                System.out.println("[PokeDraft] MySQL unavailable. Falling back to local SQLite database.");
-                if (dataSource != null && !dataSource.isClosed()) {
-                    dataSource.close();
-                }
-            }
+        DatabaseConfig cfg = buildDatabaseConfig(configuredUrl, ConfigManager.dbUser, ConfigManager.dbPass);
+        Path sqliteDir = resolveSqliteDir(configuredUrl);
+        dataSource = com.rarecandy.rarecandyapi.database.DatabaseManager.createPool(cfg, sqliteDir);
+        if (dataSource == null) {
+            System.out.println("[PokeDraft] Failed to create database pool via RareCandyAPI.");
+            return;
         }
-
         try {
-            Class.forName("org.sqlite.JDBC");
-            HikariConfig sqliteConfig = new HikariConfig();
-            String sqliteUrl = (configuredUrl != null && configuredUrl.startsWith("jdbc:sqlite:"))
-                    ? configuredUrl
-                    : ModPaths.defaultSqliteUrl();
-            sqliteConfig.setJdbcUrl(sqliteUrl);
-            sqliteConfig.setDriverClassName("org.sqlite.JDBC");
-            sqliteConfig.setMaximumPoolSize(1);
-            dataSource = new HikariDataSource(sqliteConfig);
             createTable();
             loadAllStatsIntoCache();
         } catch (Exception ex) {
@@ -126,13 +98,13 @@ public class DatabaseManager {
                 return t;
             });
         }
+        DatabaseConfig cfg = buildDatabaseConfig(jdbcUrl, ConfigManager.dbUser, ConfigManager.dbPass);
+        Path sqliteDir = resolveSqliteDir(jdbcUrl);
+        dataSource = com.rarecandy.rarecandyapi.database.DatabaseManager.createPool(cfg, sqliteDir);
+        if (dataSource == null) {
+            throw new IllegalStateException("Failed to initialize database with URL " + jdbcUrl);
+        }
         try {
-            Class.forName("org.sqlite.JDBC");
-            HikariConfig sqliteConfig = new HikariConfig();
-            sqliteConfig.setJdbcUrl(jdbcUrl);
-            sqliteConfig.setDriverClassName("org.sqlite.JDBC");
-            sqliteConfig.setMaximumPoolSize(1);
-            dataSource = new HikariDataSource(sqliteConfig);
             createTable();
             loadAllStatsIntoCache();
         } catch (Exception ex) {
@@ -140,18 +112,53 @@ public class DatabaseManager {
         }
     }
 
-    private static boolean hasMySqlDriver() {
-        try {
-            Class.forName("com.mysql.cj.jdbc.Driver");
-            return true;
-        } catch (ClassNotFoundException ignored) {
+    private static DatabaseConfig buildDatabaseConfig(String jdbcUrl, String user, String pass) {
+        DatabaseConfig cfg = new DatabaseConfig();
+        Path defaultFile = ModPaths.sqliteDbFile().toAbsolutePath();
+        cfg.sqliteFile = defaultFile.getFileName().toString();
+        cfg.maximumPoolSize = 10;
+        cfg.fallbackToSqlite = true;
+
+        if (jdbcUrl != null && jdbcUrl.startsWith("jdbc:mysql:")) {
             try {
-                Class.forName("com.mysql.jdbc.Driver");
-                return true;
-            } catch (ClassNotFoundException ignored2) {
-                return false;
+                URI uri = URI.create(jdbcUrl.substring("jdbc:".length()));
+                cfg.type = "mysql";
+                cfg.host = uri.getHost() != null ? uri.getHost() : "localhost";
+                cfg.port = uri.getPort() > 0 ? uri.getPort() : 3306;
+                String rawPath = uri.getPath();
+                cfg.database = (rawPath != null && rawPath.length() > 1) ? rawPath.substring(1) : "pokedraft";
+                cfg.username = user != null ? user : "root";
+                cfg.password = pass != null ? pass : "";
+                String query = uri.getQuery();
+                cfg.useSsl = query != null && query.toLowerCase(Locale.ROOT).contains("usessl=true");
+                return cfg;
+            } catch (Exception ex) {
+                System.out.println("[PokeDraft] Invalid MySQL URL '" + jdbcUrl + "'; using local SQLite.");
             }
         }
+
+        cfg.type = "sqlite";
+        if (jdbcUrl != null && jdbcUrl.startsWith("jdbc:sqlite:")) {
+            String rawPath = jdbcUrl.substring("jdbc:sqlite:".length());
+            if (!rawPath.isBlank()) {
+                Path dbPath = Path.of(rawPath).toAbsolutePath();
+                cfg.sqliteFile = dbPath.getFileName().toString();
+            }
+        }
+        return cfg;
+    }
+
+    private static Path resolveSqliteDir(String jdbcUrl) {
+        if (jdbcUrl != null && jdbcUrl.startsWith("jdbc:sqlite:")) {
+            String rawPath = jdbcUrl.substring("jdbc:sqlite:".length());
+            if (!rawPath.isBlank()) {
+                Path dbPath = Path.of(rawPath).toAbsolutePath();
+                if (dbPath.getParent() != null) {
+                    return dbPath.getParent();
+                }
+            }
+        }
+        return ModPaths.dataDir().toAbsolutePath();
     }
 
     private static void createTable() throws SQLException {

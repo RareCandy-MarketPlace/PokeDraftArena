@@ -14,6 +14,7 @@ import com.rarecandy.pokedraft.util.BackupManager;
 import com.rarecandy.pokedraft.util.PermissionHelper;
 import com.rarecandy.pokedraft.util.ServerTaskScheduler;
 import com.rarecandy.pokedraft.util.TournamentGuardListener;
+import com.rarecandy.rarecandyapi.command.CommandRegistry;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.Mod;
@@ -58,7 +59,11 @@ public class PokeDraftArena {
 
     @SubscribeEvent
     public void onRegisterCommands(RegisterCommandsEvent event) {
-        TournamentCommand.register(event.getDispatcher());
+        CommandRegistry.register(
+                event.getDispatcher(),
+                event.getBuildContext(),
+                TournamentCommand::registerArgumentTypes,
+                TournamentCommand.class);
     }
 
     @SubscribeEvent
